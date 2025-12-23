@@ -1,0 +1,42 @@
+pipeline {
+    agent any
+
+    environment {
+        TF_IN_AUTOMATION = 'true'
+        TF_CLI_ARGS       = '-no-color'
+        AWS_ACCESS_KEY_ID     = credentials('aws-access-key')
+        AWS_SECRET_ACCESS_KEY = credentials('aws-secret-key')
+        SSH_CRED_ID           = 'my-ssh-key-id'
+    }
+
+    stages {
+        stage('Init & Inspect') {
+            steps {
+                sh 'terraform init'
+                echo "--- Displaying variables for ${env.BRANCH_NAME} ---"
+                sh "cat ${env.BRANCH_NAME}.tfvars"
+            }
+        }
+        stage('Terraform Plan') {
+            steps {
+                sh "terraform plan -var-file=${env.BRANCH_NAME}.tfvars -out=tfplan"
+            }
+        }
+
+        stage('Validate Apply') {
+            when {
+                branch 'dev'
+            }
+            steps {
+                input message: "Review the plan in the log. Proceed with Apply?", 
+                      ok: "Approve"
+            }
+        }
+
+        stage('Terraform Apply') {
+            steps {
+                sh "terraform apply tfplan"
+            }
+        }
+    }
+}
